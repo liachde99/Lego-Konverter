@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lego-Konverter – Set zu Bambu Studio</title>
+  <meta name="description" content="Macht aus einer LEGO-Setnummer ein Bambu-Studio-Projekt mit allen Teilen, eine Druckplatte pro Farbe.">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.js" } }
+  </script>
+</head>
+<body>
+  <header class="top">
+    <h1>Set rein, Druckplatten raus.</h1>
+    <p class="lead">Gib eine LEGO-Setnummer oder einen Namen ein. Du bekommst ein Bambu-Studio-Projekt mit allen Teilen, sortiert auf eine Druckplatte pro Farbe.</p>
+  </header>
+
+  <main>
+    <section class="step" id="step-key" aria-labelledby="h-key">
+      <div class="stud" aria-hidden="true">1</div>
+      <div class="body">
+        <h2 id="h-key">Rebrickable-Key eintragen</h2>
+        <p>Die Teilelisten kommen von Rebrickable. Den kostenlosen Key findest du nach dem Anmelden in deinen Rebrickable-Einstellungen unter „API“ (<a href="https://rebrickable.com/api/" target="_blank" rel="noopener">Infos zur API</a>). Er bleibt nur in diesem Browser gespeichert.</p>
+        <form id="key-form" class="row">
+          <label class="sr" for="key">API-Key</label>
+          <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="z. B. 1a2b3c…">
+          <button type="submit">Key speichern</button>
+        </form>
+        <p id="key-status" class="status" role="status"></p>
+      </div>
+    </section>
+
+    <section class="step" id="step-set" aria-labelledby="h-set">
+      <div class="stud" aria-hidden="true">2</div>
+      <div class="body">
+        <h2 id="h-set">Set wählen</h2>
+        <form id="set-form" class="row">
+          <label class="sr" for="set">Setnummer oder Name</label>
+          <input id="set" type="search" placeholder="42115 oder „Lamborghini“" autocomplete="off">
+          <button type="submit">Set suchen</button>
+        </form>
+        <p id="set-status" class="status" role="status"></p>
+        <ul id="set-results" class="results"></ul>
+      </div>
+    </section>
+
+    <section class="step" id="step-parts" aria-labelledby="h-parts" hidden>
+      <div class="stud" aria-hidden="true">3</div>
+      <div class="body">
+        <h2 id="h-parts">Teile prüfen</h2>
+        <div id="set-card" class="set-card"></div>
+        <div id="load-progress" class="progress" hidden><div class="bar"></div><span></span></div>
+        <div id="summary" class="summary"></div>
+        <div id="lists"></div>
+      </div>
+    </section>
+
+    <section class="step" id="step-export" aria-labelledby="h-export" hidden>
+      <div class="stud" aria-hidden="true">4</div>
+      <div class="body">
+        <h2 id="h-export">Projekt herunterladen</h2>
+        <div class="row">
+          <label for="printer">Drucker</label>
+          <select id="printer"></select>
+        </div>
+        <details class="advanced">
+          <summary>Erweitert: Passung</summary>
+          <p>Standard ist 0 mm, also die Originalmaße. Wenn die Teile zu fest oder zu locker an echten LEGO-Steinen halten, druck erst den Test-Stein und stell dann hier den passenden Wert ein.</p>
+          <div class="row">
+            <label for="fit">Passung</label>
+            <input id="fit" type="range" min="-0.15" max="0.15" step="0.01" value="0">
+            <output id="fit-out" for="fit">0.00 mm</output>
+          </div>
+          <p class="hint">Minus = lockerer, Plus = fester. Bambu Studio setzt den Wert pro Teil als XY-Konturkompensation.</p>
+          <button type="button" id="testbrick" class="secondary">Test-Stein herunterladen (5 Steine, −0,10 bis +0,10)</button>
+        </details>
+        <div id="plates-info" class="plates-info"></div>
+        <div class="viewer-wrap">
+          <div id="plate-tabs" class="plate-tabs" role="tablist" aria-label="Druckplatten"></div>
+          <div id="viewer" class="viewer" aria-label="3D-Vorschau der gewählten Platte"></div>
+        </div>
+        <button type="button" id="download" class="big">3MF herunterladen</button>
+        <p id="export-status" class="status" role="status"></p>
+        <p class="hint">In Bambu Studio: Datei öffnen, „Als Projekt öffnen“ wählen. Jede Platte trägt die Farbe im Namen. Vor jeder Platte das passende Filament einlegen.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Teiledaten: <a href="https://rebrickable.com" target="_blank" rel="noopener">Rebrickable</a>. 3D-Modelle: <a href="https://www.ldraw.org" target="_blank" rel="noopener">LDraw-Bibliothek</a> (CC BY 2.0). LEGO® ist eine Marke der LEGO Gruppe, die diese Seite weder unterstützt noch kennt.</p>
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
