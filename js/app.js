@@ -1,6 +1,7 @@
 // Oberfläche: verbindet Rebrickable, LDraw, Platten-Planung und Download.
 import { Rebrickable } from './rebrickable.js';
-import { LDrawLibrary } from './ldraw.js';
+import { LDrawLibrary, DEFAULT_LIBRARY } from './ldraw.js';
+import { parseSTL, saveCustom, loadCustom, deleteCustom } from './stl.js';
 import { PRINTERS } from './threemf.js';
 import { sortInventory, loadMeshes, planPlates, buildFiles, buildTestBrick } from './convert.js';
 
@@ -9,7 +10,10 @@ const LS_KEY = 'lego-konverter.key';
 const LS_PRINTER = 'lego-konverter.printer';
 const LS_FIT = 'lego-konverter.fit';
 
-const lib = new LDrawLibrary();
+// Bibliotheken der Reihe nach: offizielle Kopie, neuere offizielle Teile und
+// inoffizielle Teile (beide werden per GitHub Action auf diese Seite kopiert).
+const here = p => new URL(p, location.href).href;
+const lib = new LDrawLibrary([DEFAULT_LIBRARY, here('ldraw/official/'), here('ldraw/unofficial/')]);
 const state = { set: null, groups: null, meshes: null, missing: null, plan: null, minifigs: [] };
 let viewer = null;
 
@@ -91,7 +95,9 @@ async function chooseSet(s) {
     state.minifigs = await rb.getSetMinifigs(s.set_num);
     state.groups = sortInventory(rows, cats);
     const toLoad = [...state.groups.print, ...state.groups.tpu];
-    const res = await loadMeshes(toLoad, lib, (d, n, part) => progress(d, n, `3D-Modelle: ${d} von ${n} (${part.part_num})`));
+    const res = await loadMeshes(toLoad, lib,
+      (d, n, part, phase) => progress(d, n, phase ? `Suche Varianten für fehlende Teile: ${d} von ${n} (${part.part_num})` : `3D-Modelle: ${d} von ${n} (${part.part_num})`),
+      { getCustom: loadCustom, getVariants: pn => rb.getVariants(pn) });
     state.meshes = res.meshes; state.missing = res.missing;
     $('load-progress').hidden = true;
     $('step-parts').classList.add('done');
@@ -113,9 +119,53 @@ function progress(done, total, text) {
 
 const sumQ = rows => rows.reduce((a, r) => a + r.quantity, 0);
 
-function partTile(r) {
+function partTile(r, extra = '') {
   const p = r.part, c = r.color || {};
-  return `<div class="part"><img alt="" loading="lazy" onerror="this.style.visibility='hidden'" src="${esc(p.part_img_url || '')}"><div><span class="q">${r.quantity}×</span> ${esc(p.name)}<br><span class="swatch" style="background:#${esc(c.rgb || 'ccc')}"></span>${esc(c.name || '')}<br><small>${esc(p.part_num)}</small></div></div>`;
+  const mesh = state.meshes && state.meshes.get(p.part_num);
+  let src = '';
+  if (mesh && mesh.source && mesh.source !== 'LDraw') src = `<br><small class="src">${esc(mesh.source)}${mesh.custom ? ` <button type="button" class="link" data-remove="${esc(p.part_num)}">entfernen</button>` : ''}</small>`;
+  return `<div class="part"><img alt="" loading="lazy" onerror="this.style.visibility='hidden'" src="${esc(p.part_img_url || '')}"><div><span class="q">${r.quantity}×</span> ${esc(p.name)}<br><span class="swatch" style="background:#${esc(c.rgb || 'ccc')}"></span>${esc(c.name || '')}<br><small>${esc(p.part_num)}</small>${src}${extra}</div></div>`;
+}
+
+function missingTile(r) {
+  const pn = r.part.part_num;
+  const q = encodeURIComponent('lego ' + pn);
+  return partTile(r, `<div class="fix"><label class="upload">STL hochladen<input type="file" accept=".stl" data-upload="${esc(pn)}"></label> <a href="https://www.printables.com/search/models?q=${q}" target="_blank" rel="noopener">Auf Printables suchen</a></div>`);
+}
+
+async function onUpload(input) {
+  const pn = input.dataset.upload;
+  const file = input.files && input.files[0];
+  if (!file) return;
+  try {
+    const buf = await file.arrayBuffer();
+    const mesh = parseSTL(buf);
+    mesh.source = 'Eigene STL';
+    await saveCustom(pn, buf);
+    state.meshes.set(pn, mesh);
+    state.missing.delete(pn);
+    renderParts(); replan();
+  } catch (err) {
+    alertBox(`STL für ${pn} nicht lesbar: ${err.message}`);
+  }
+}
+
+async function onRemove(pn) {
+  await deleteCustom(pn);
+  state.meshes.delete(pn);
+  state.missing.add(pn);
+  const row = [...state.groups.print, ...state.groups.tpu].find(r => r.part.part_num === pn);
+  if (row) {
+    const res = await loadMeshes([row], lib, () => {});
+    if (res.meshes.has(pn)) { state.meshes.set(pn, res.meshes.get(pn)); state.missing.delete(pn); }
+  }
+  renderParts(); replan();
+}
+
+function alertBox(text) {
+  const p = document.createElement('p');
+  p.className = 'status err'; p.textContent = text;
+  $('lists').prepend(p);
 }
 
 function renderParts() {
@@ -143,13 +193,15 @@ function renderParts() {
     html += section(`<span class="swatch" style="background:#${esc(color.rgb)}"></span>${esc(color.name)}`, rows);
   }
   html += section('Gummiteile, eigene Platte für TPU', tpu);
-  html += section('Nicht druckbar: kein 3D-Modell gefunden', noModel, true, '<p class="hint">Für diese Teile gibt es in der LDraw-Bibliothek kein Modell. Du musst sie anders besorgen.</p>');
+  if (noModel.length) html += `<details class="group" open><summary>Nicht druckbar: kein 3D-Modell gefunden (${sumQ(noModel)})</summary><p class="hint">Weder LDraw noch eine Variante des Teils hat ein Modell. Lade eine STL hoch, dann kommt das Teil mit in die 3MF. Die Datei bleibt in diesem Browser gespeichert und wird beim nächsten Set wieder benutzt.</p><div class="parts">${noModel.map(missingTile).join('')}</div></details>`;
   html += section('Nicht druckbar: anderes Material oder Elektronik', g.nonprint, true);
   html += section('Sticker, weggelassen', g.sticker);
   if (state.minifigs.length) {
     html += `<details class="group"><summary>Minifiguren, weggelassen (${minifigCount})</summary><div class="parts">${state.minifigs.map(m => `<div class="part"><img alt="" loading="lazy" onerror="this.style.visibility='hidden'" src="${esc(m.set_img_url || '')}"><div><span class="q">${m.quantity}×</span> ${esc(m.set_name)}<br><small>${esc(m.set_num)}</small></div></div>`).join('')}</div></details>`;
   }
   $('lists').innerHTML = html;
+  $('lists').querySelectorAll('input[data-upload]').forEach(i => i.addEventListener('change', () => onUpload(i)));
+  $('lists').querySelectorAll('button[data-remove]').forEach(b => b.addEventListener('click', () => onRemove(b.dataset.remove)));
 }
 
 // Schritt 4: Platten planen, Vorschau, Download

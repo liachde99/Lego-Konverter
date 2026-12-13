@@ -63,6 +63,27 @@ export class Rebrickable {
     try { return await this.getAll('sets/' + encodeURIComponent(setNum) + '/minifigs/'); } catch (e) { return []; }
   }
 
+  async getPart(partNum) {
+    if (!this._parts) this._parts = new Map();
+    if (!this._parts.has(partNum)) this._parts.set(partNum, this.get('parts/' + encodeURIComponent(partNum) + '/').catch(() => null));
+    return this._parts.get(partNum);
+  }
+
+  // Andere Formen (molds), gleichwertige Teile (alternates) und das unbedruckte
+  // Grundteil (print_of). Gibt eine Liste von Teil-Objekten mit external_ids.
+  async getVariants(partNum, maxDetails = 4) {
+    const p = await this.getPart(partNum);
+    if (!p) return [];
+    const nums = [...new Set([p.print_of, ...(p.molds || []), ...(p.alternates || [])].filter(Boolean))].filter(n => n !== partNum);
+    const out = [];
+    for (const n of nums.slice(0, maxDetails)) {
+      const d = await this.getPart(n);
+      out.push(d || { part_num: n, external_ids: {} });
+    }
+    for (const n of nums.slice(maxDetails)) out.push({ part_num: n, external_ids: {} });
+    return out;
+  }
+
   async getSubsets(setNum) {
     try { return await this.getAll('sets/' + encodeURIComponent(setNum) + '/sets/'); } catch (e) { return []; }
   }

@@ -37,28 +37,51 @@ function recenter(mesh) {
 
 /**
  * Lädt alle 3D-Modelle. Gibt { meshes: Map(part_num -> mesh), missing: Set(part_num) }.
+ * Reihenfolge je Teil: eigene STL -> LDraw-IDs des Teils -> Varianten (andere Formen,
+ * gleichwertige Teile, unbedrucktes Grundteil) über Rebrickable.
+ * opts.getCustom(partNum) -> mesh|null, opts.getVariants(partNum) -> [part]
  */
-export async function loadMeshes(rows, lib, onProgress = () => {}, parallel = 6) {
+export async function loadMeshes(rows, lib, onProgress = () => {}, opts = {}) {
+  const parallel = opts.parallel || 6;
   const parts = new Map();
   for (const r of rows) parts.set(r.part.part_num, r.part);
   const list = [...parts.values()];
   const meshes = new Map();
   const missing = new Set();
-  let done = 0;
-  let i = 0;
+  const tryIds = async part => {
+    for (const id of ldrawIds(part)) {
+      let mesh = null;
+      try { mesh = await lib.loadPart(id); } catch (e) { mesh = null; }
+      if (mesh) { mesh.ldrawId = id; return mesh; }
+    }
+    return null;
+  };
+  let done = 0, i = 0;
   async function worker() {
     while (i < list.length) {
       const part = list[i++];
-      let mesh = null;
-      for (const id of ldrawIds(part)) {
-        try { mesh = await lib.loadPart(id); } catch (e) { mesh = null; }
-        if (mesh) { mesh.ldrawId = id; break; }
-      }
+      let mesh = opts.getCustom ? await opts.getCustom(part.part_num) : null;
+      if (mesh) mesh.source = 'Eigene STL';
+      if (!mesh) { mesh = await tryIds(part); if (mesh) mesh.source = 'LDraw'; }
       if (mesh) meshes.set(part.part_num, mesh); else missing.add(part.part_num);
       onProgress(++done, list.length, part);
     }
   }
   await Promise.all(Array.from({ length: Math.min(parallel, list.length) }, worker));
+  // Zweite Runde: Varianten (nacheinander, wegen Rebrickable-Limit)
+  if (opts.getVariants && missing.size) {
+    let k = 0;
+    const todo = [...missing];
+    for (const pn of todo) {
+      onProgress(++k, todo.length, parts.get(pn), 'Varianten');
+      let variants = [];
+      try { variants = await opts.getVariants(pn); } catch (e) { variants = []; }
+      for (const v of variants) {
+        const mesh = await tryIds(v);
+        if (mesh) { mesh.source = 'Variante ' + v.part_num; meshes.set(pn, mesh); missing.delete(pn); break; }
+      }
+    }
+  }
   return { meshes, missing };
 }
 
