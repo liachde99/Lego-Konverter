@@ -22,7 +22,15 @@ a:hover { text-decoration-color: var(--ink); }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
-.top, main, footer { max-width: 920px; margin: 0 auto; padding: 0 20px; }
+.top, main, /* Hilfe für fehlende Teile */
+.fix { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.upload { position: relative; display: inline-block; font-weight: 800; background: var(--ink); color: #fff; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
+.upload input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.upload:focus-within { outline: 3px solid var(--stud-dark); outline-offset: 2px; }
+.src { color: var(--ok); font-weight: 700; }
+button.link { background: none; color: var(--err); padding: 0; font-size: inherit; text-decoration: underline; }
+
+footer { max-width: 920px; margin: 0 auto; padding: 0 20px; }
 .top { padding-top: 56px; padding-bottom: 24px; }
 h1 { font-size: clamp(2.2rem, 6vw, 3.6rem); line-height: 1.02; font-weight: 900; letter-spacing: -0.02em; margin: 0 0 14px; max-width: 14ch; }
 .lead { font-size: 1.15rem; color: var(--ink-soft); max-width: 60ch; margin: 0; }

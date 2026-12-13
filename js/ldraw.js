@@ -8,8 +8,10 @@ export const DEFAULT_LIBRARY =
 const LDU_TO_MM = 0.4;
 
 export class LDrawLibrary {
-  constructor(baseUrl = DEFAULT_LIBRARY, fetchFn = globalThis.fetch.bind(globalThis)) {
-    this.baseUrl = baseUrl.endsWith('/') ? baseUrl : baseUrl + '/';
+  // baseUrls: eine oder mehrere Bibliotheken, werden der Reihe nach probiert
+  // (z. B. offizielle Kopie, neuere offizielle Teile, inoffizielle Teile).
+  constructor(baseUrls = DEFAULT_LIBRARY, fetchFn = globalThis.fetch.bind(globalThis)) {
+    this.baseUrls = (Array.isArray(baseUrls) ? baseUrls : [baseUrls]).map(u => (u.endsWith('/') ? u : u + '/'));
     this.fetch = fetchFn;
     this.files = new Map(); // name -> Promise<parsed|null>
   }
@@ -19,9 +21,9 @@ export class LDrawLibrary {
     const n = name.toLowerCase().replace(/\\/g, '/');
     const dirs = isTop ? ['parts/', 'p/'] : n.startsWith('s/') ? ['parts/'] :
       (n.startsWith('48/') || n.startsWith('8/')) ? ['p/'] : ['p/', 'parts/'];
-    for (const d of dirs) {
+    for (const base of this.baseUrls) for (const d of dirs) {
       try {
-        const r = await this.fetch(this.baseUrl + d + n);
+        const r = await this.fetch(base + d + n);
         if (r.ok) return await r.text();
       } catch (e) { /* nächster Ordner */ }
     }
@@ -155,14 +157,16 @@ function pushTri(out, a, b, c, flip) {
 
 // Wandelt LDraw-Koordinaten in Druckkoordinaten (mm, Z oben), verschweißt
 // Punkte, entfernt entartete Dreiecke und richtet die Normalen nach außen.
-export function buildMesh(tris) {
+// LDraw (LDU, -Y oben) -> mm, Z oben. (x, y, z) -> (x, z, -y), Determinante +1
+const ldrawToMm = p => [p[0] * LDU_TO_MM, p[2] * LDU_TO_MM, -p[1] * LDU_TO_MM];
+
+export function buildMesh(tris, convert = ldrawToMm) {
   const map = new Map();
   const pos = [];
   const idx = [];
-  const q = v => Math.round(v * 1000); // 0.001 LDU Raster
+  const q = v => Math.round(v * 2500); // 0.0004 mm Raster
   const vid = p => {
-    // LDraw: -Y ist oben. (x, y, z) -> (x, z, -y), Determinante +1
-    const x = p[0] * LDU_TO_MM, y = p[2] * LDU_TO_MM, z = -p[1] * LDU_TO_MM;
+    const [x, y, z] = convert(p);
     const k = q(x) + ',' + q(y) + ',' + q(z);
     let i = map.get(k);
     if (i === undefined) { i = pos.length / 3; map.set(k, i); pos.push(x, y, z); }
